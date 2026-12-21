@@ -131,24 +131,46 @@ for (const box of all('[data-field]')) {
   show.onclick = () => state.mask(field.type === 'password')
   clear.onclick = () => { field.value = ''; field.oninput(); field.focus() }
   clip.onclick = () => copy(field.value)
+  const region = id === 'password' ? $('check') : box.nextElementSibling
+  if (id !== 'password') {
+    region.innerHTML = '<b></b><p></p><p></p><button class="link" disabled>Проверить утечки</button>'
+    region.querySelector('button').onclick = () => askBreach(id)
+  }
   field.oninput = () => {
     const serial = ++state.serial
     state.abort?.abort()
     state.abort = null
-    clearTimeout(state.timer)
+    cancelAnimationFrame(state.frame)
+    clearTimeout(state.slow)
     state.result = null
-    if (!field.value) state.mask()
+    if (!field.value && field.type !== 'password') state.mask()
     clear.hidden = clip.hidden = !field.value
-    if (id === 'old') $('variants').replaceChildren()
-    const tooLong = field.value.length > 256 || [...field.value].length > 128
-    render(id, tooLong ? 'Максимум 128 символов' : field.value ? 'Проверяем…' : '')
-    if (!field.value || tooLong) return
-    state.timer = setTimeout(async () => {
+    const length = field.value.length > 256 ? 129 : [...field.value].length
+    if (id === 'password') {
+      $('counter').textContent = length > 128 ? 'Более 128 символов' : number(length) + ' ' + word(length)
+      $('leak').disabled = $('save').disabled = true
+    } else region.querySelector('button').disabled = true
+    if (!length || length > 128) {
+      state.localResult = null
+      region.setAttribute('aria-busy', 'false')
+      render(id, length ? 'Максимум 128 символов' : '')
+      return
+    }
+
+    // Keep the last frame in place while the worker runs. Invalidate all
+    // actions immediately, and never carry a breach status to another input.
+    region.setAttribute('aria-busy', 'true')
+    if (state.localResult) render(id, '', state.localResult)
+    state.localResult = null
+    state.slow = setTimeout(() => render(id, 'Проверяем…'), 220)
+    state.frame = requestAnimationFrame(async () => {
       const result = await analyze(field.value, id)
       if (serial !== state.serial || result.cancelled) return
+      clearTimeout(state.slow)
       if (!result.error) state.result = result
       render(id, result.error)
-    }, 55)
+      region.setAttribute('aria-busy', 'false')
+    })
   }
 }
 
@@ -161,6 +183,7 @@ function askBreach(id) {
   $('confirm').onclick = async () => {
     $('modal').close()
     if (serial !== state.serial) return
+    state.localResult ??= state.result
     state.abort = new AbortController()
     render(id)
     let count
@@ -173,7 +196,7 @@ function askBreach(id) {
   }
 }
 $('leak').onclick = () => askBreach('password')
-$('save').onclick = () => download([states.password.result])
+$('save').onclick = () => { if (states.password.result) download([states.password.result]) }
 $('quick').onclick = () => openCheck(generate({length:16}), true)
 function openCheck(password, reveal = false) {
   $('password').value = password
@@ -182,27 +205,25 @@ function openCheck(password, reveal = false) {
   if (location.hash && location.hash !== '#check') location.hash = 'check'
   window.scrollTo(0,0)
 }
-function render(id, message = '') {
+function render(id, message = '', r = states[id].result) {
   const s = states[id]
-  const r = s.result
   if (id === 'password') return drawMeter(r, message)
   const panel = $(id).closest('[data-field]').nextElementSibling
-  panel.textContent = message
-  if (r) {
-    panel.innerHTML = '<b>' + title(r) + ' · ' + r.level + '/4</b><p>' + r.length + ' симв. · ' +
-      (r.patterns.join(', ') || 'Нет явных шаблонов') + '</p><p>' + advice(r) + '</p><button class="link">Проверить утечки</button>'
-    const button = panel.querySelector('button')
-    button.disabled = !!s.abort || r.breach > 0
-    button.onclick = () => askBreach(id)
-    if (s.abort || r.breach !== null)
-      button.textContent = s.abort ? 'Проверяем…' : leakStatus(r) + (r.breach === 'error' ? ' · Повторить' : '')
-  }
+  panel.toggleAttribute('data-rated', !!r)
+  const [heading, details, tip, button] = panel.children
+  setText(heading, r ? title(r) + ' · ' + r.level + '/4' : 'Нет оценки')
+  setText(details, r ? r.length + ' симв. · ' + (r.patterns.join(', ') || 'Нет явных шаблонов') : '—')
+  setText(tip, r ? advice(r) : message || 'Введите пароль для проверки.')
+  button.disabled = !s.result || !!s.abort || r.breach > 0
+  setText(button, s.abort ? 'Проверяем…' : r?.breach != null ?
+    leakStatus(r) + (r.breach === 'error' ? ' · Повторить' : '') : 'Проверить утечки')
+  if (r !== s.result) return
   const a = states.first.result, b = states.second.result
-  $('winner').textContent = !a || !b ? 'Введите оба пароля для сравнения.' :
+  setText($('winner'), !a || !b ? 'Введите оба пароля для сравнения.' :
     value('first') === value('second') ? 'Пароли совпадают.' :
     a.level === b.level ? 'Уровень одинаковый. Сравните длину и найденные шаблоны.' :
     'Выше оценка у пароля ' + (a.level > b.level ? 'A' : 'Б') + '. ' +
-    (a.level < 3 && b.level < 3 ? 'Лучше создать новый вариант.' : 'Проверьте его на утечки перед использованием.')
+    (a.level < 3 && b.level < 3 ? 'Лучше создать новый вариант.' : 'Проверьте его на утечки перед использованием.'))
 }
 
 function dial() {
@@ -222,51 +243,73 @@ function dial() {
 }
 const forms = new Intl.PluralRules('ru')
 const word = n => ({ one: 'символ', few: 'символа', many: 'символов' })[forms.select(n)]
-function fact(id, text, good) {
-  $(id).textContent = text || '—'
-  $(id).className = text ? good ? 'good' : 'warn' : ''
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text
 }
+
+function fact(id, text, tone = '') {
+  setText($(id), text || '—')
+  $(id).className = text ? tone : ''
+}
+
+const meter = document.querySelector('.meter')
+const grade = $('grade').querySelector('span')
+const times = all('#models b')
+const rates = [100 / 3600, 1e4, 1e10]
+const colors = ['#d94764','#e35642','#d28b11','#168d79','#0a9970']
+
 function drawMeter(r, message = '') {
-  const n = value('password').length > 256 ? 129 : [...value('password')].length
-  document.querySelector('.analyzer').classList.toggle('filled', n > 0)
-  $('counter').textContent = n > 128 ? 'Более 128 символов' : number(n) + ' ' + word(n)
-  $('leak').disabled = !r || !!states.password.abort || r.breach > 0
-  $('breach').hidden = !r || (!states.password.abort && r.breach === null)
-  $('breach').textContent = !r ? '' : states.password.abort ? 'Проверяем в HIBP…' :
-    r.breach === 0 ? 'В HIBP совпадений нет. Другие утечки возможны.' : 'HIBP · ' + leakStatus(r)
-  $('summary').hidden = !r
+  const checking = !!states.password.abort
+  $('leak').disabled = !states.password.result || checking || r.breach > 0
+  $('save').disabled = !states.password.result || checking
+  const breached = r?.breach > 0
   const words = r?.patterns.filter(p => ['Слово или имя','Частый пароль'].includes(p))
   const other = r?.patterns.filter(p => !words.includes(p))
-  fact('length', r && (n >= 15 ? 'От 15 символов' : 'Лучше от 15'), n >= 15)
-  fact('dict', r && (words.length ? 'Есть совпадения' : 'Не замечены'), !words?.length)
-  fact('pattern', r && (other.length ? other[0] : 'Не замечены'), !other?.length)
-  const color = r ? ['#d94764','#e35642','#d28b11','#168d79','#0a9970'][r.level] : 'var(--brand)'
-  document.querySelector('.meter').style.setProperty('--grade', color)
-  all('#dial path').forEach((el,i) => el.classList.toggle('lit', !!r && i <= r.level))
-  if (r) $('grade').innerHTML = r.level + '<small>/ 4</small>'
-  else if (!$('grade').querySelector('svg')) {
-    $('grade').innerHTML = icon('lock-keyhole')
-    paint($('grade'))
+  fact('length', r && (r.length >= 15 ? 'От 15 символов' : 'Лучше от 15'), r?.length >= 15 ? 'good' : 'warn')
+  fact('dict', r && (words.length ? 'Есть совпадения' : 'Не замечены'), words?.length ? 'warn' : 'good')
+  fact('pattern', r && (other.length ? other[0] : 'Не замечены'), other?.length ? 'warn' : 'good')
+  fact('breach', checking ? 'Проверяем…' : r ? leakStatus(r) : 'Нет проверки',
+    breached ? 'bad' : r?.breach === 0 ? 'good' : r?.breach === 'error' ? 'warn' : '')
+
+  const level = r?.level ?? -1
+  if (meter.dataset.level !== String(level)) {
+    meter.dataset.level = level
+    meter.style.setProperty('--grade', colors[level] || 'var(--brand)')
+    all('#dial path').forEach((el,i) => el.classList.toggle('lit', i <= level))
+    $('grade').querySelector('svg').classList.toggle('concealed', !!r)
+    grade.hidden = $('grade').querySelector('small').hidden = !r
+    setText(grade, r ? String(level) : '')
   }
-  $('verdict').textContent = message || (r ? title(r) : 'Нет оценки')
-  $('tip').textContent = r ? advice(r) : n > 128 ? 'Обрезать пароль для оценки небезопасно.' :
-    message ? 'Анализ на устройстве' : 'Введите пароль, чтобы увидеть оценку и рекомендации.'
-  if (!r) {
-    for (const id of ['signals','explain','models']) $(id).replaceChildren()
-    return
+  const waiting = message === 'Проверяем…'
+  const warning = message === 'Максимум 128 символов' ? 'Слишком длинный' : 'Нет оценки'
+  setText($('verdict'), r ? title(r) : waiting ? message : warning)
+  setText($('tip'), r ? advice(r) : waiting ? 'Анализ на устройстве' :
+    message || 'Введите пароль, чтобы увидеть оценку и рекомендации.')
+  drawSummary(r, breached)
+}
+
+function drawSummary(r, breached) {
+  const signals = $('signals')
+  const labels = r?.patterns.length ? r.patterns : [r ? 'Явных шаблонов нет' : 'Шаблоны пока не проверены']
+  if (signals.textContent !== labels.join('')) {
+    signals.replaceChildren(...labels.map(label => {
+      const pill = document.createElement('span')
+      pill.textContent = label
+      return pill
+    }))
   }
-  $('signals').innerHTML = r.patterns.map(label => '<span>' + label + '</span>').join('')
-  const order = Math.round(r.log)
-  const approx = order <= 14 ? number(10 ** order) : '10' + [...String(order)].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join('')
-  $('explain').textContent = r.breach > 0 ? 'Пароль уже встречался в утечках. Его стоит заменить независимо от сложности.' :
-    'Оценка числа попыток — ' + (r.log >= 20 ? 'от 10²⁰' : 'порядка ' + approx) + '.'
-  if (!(r.breach > 0)) {
-    if (r.patterns.includes('Простая основа')) $('explain').textContent += ' Слово с короткими добавками снижает итоговую оценку.'
-    else if (r.length < 15) $('explain').textContent += ' Для высшего уровня нужно хотя бы 15 символов.'
+  let explanation = 'Здесь появится примерное число попыток и время подбора в трёх сценариях.'
+  if (breached) explanation = 'Пароль уже встречался в утечках. Замените его независимо от сложности.'
+  else if (r) {
+    const order = Math.round(r.log)
+    const approx = order <= 14 ? number(10 ** order) : '10' + [...String(order)].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join('')
+    explanation = 'Оценка числа попыток — ' + (r.log >= 20 ? 'от 10²⁰' : 'порядка ' + approx) + '.'
+    if (r.patterns.includes('Простая основа')) explanation += ' Слово с короткими добавками снижает оценку.'
+    else if (r.length < 15) explanation += ' Для высшего уровня нужно хотя бы 15 символов.'
   }
-  $('models').hidden = r.breach > 0
-  $('models').innerHTML = [['Вход · 100 попыток/час',100 / 3600],['Медленный хеш · 10 тыс./с',1e4],['Быстрый хеш · 10 млрд/с',1e10]]
-    .map(([label,rate]) => '<div><b>' + duration(10 ** r.log / rate, r.log >= 20) + '</b><small>' + label + '</small></div>').join('')
+  setText($('explain'), explanation)
+  times.forEach((node, i) => setText(node, !r || breached ? '—' :
+    duration(10 ** r.log / rates[i], r.log >= 20)))
 }
 
 async function variants(container, items) {
@@ -411,6 +454,7 @@ function reset() {
   $('list').value = $('input').value = ''
   generation++
   $('generated').replaceChildren()
+  $('variants').replaceChildren()
   $('modal').close()
   renderHash()
 }

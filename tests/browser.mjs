@@ -34,7 +34,7 @@ try {
   await page.goto(url)
   await page.waitForSelector('#password')
   await fill('#password',test)
-  await page.waitForSelector('#summary')
+  await page.waitForSelector('#check[aria-busy="false"] #save:enabled')
   assert.ok(!requests.some(r=>r.endsWith('generate.js')))
   assert.deepEqual(external,[])
   await click('#leak')
@@ -45,18 +45,18 @@ try {
   assert.deepEqual(external, ['https://api.pwnedpasswords.com/range/'+digest.slice(0,5)])
   assert.equal(await text('#grade'),'0/ 4')
   await fill('#password','Another-Demo-Only')
-  await page.waitForSelector('#summary')
+  await page.waitForSelector('#check[aria-busy="false"] #save:enabled')
   response = 'delay'
   await leak()
   await fill('#password','123')
   await page.waitForTimeout(380)
-  assert.ok(!await page.isVisible('#breach'))
+  assert.equal(await text('#breach'),'Нет проверки')
   response = 'error'
   await leak()
   await page.waitForFunction(()=>document.querySelector('#breach').textContent.includes('недоступен'))
   const inputTimes = await page.evaluate(async () => {
     const field = document.getElementById('password')
-    const summary = document.getElementById('summary')
+    const check = document.getElementById('check')
     const timings = []
     for (let i=0;i<20;i++) {
       const t=performance.now()
@@ -64,9 +64,9 @@ try {
       field.dispatchEvent(new Event('input'))
       await new Promise(resolve=>{
         const observer=new MutationObserver(()=>{
-          if (!summary.hidden) {observer.disconnect(); resolve()}
+          if (check.getAttribute('aria-busy') === 'false') {observer.disconnect(); resolve()}
         })
-        observer.observe(summary,{attributes:true})
+        observer.observe(check,{attributeFilter:['aria-busy']})
       })
       timings.push(performance.now()-t)
     }
@@ -75,11 +75,11 @@ try {
   console.log('Input to result (ms), median / p95',inputTimes[9].toFixed(1),inputTimes[18].toFixed(1))
   await click('#quick')
   assert.equal((await page.inputValue('#password')).length,16)
-  await page.waitForSelector('#summary')
+  await page.waitForSelector('#check[aria-busy="false"] #save:enabled')
   await fill('#password','🚀'.repeat(129))
-  assert.equal(await text('#verdict'),'Максимум 128 символов')
+  assert.equal(await text('#tip'),'Максимум 128 символов')
   await fill('#password','Анастасия2007')
-  await page.waitForSelector('#summary')
+  await page.waitForSelector('#check[aria-busy="false"] #save:enabled')
   const grade = await text('#verdict')
   await go('compare')
   await fill('#first','Анастасия2007')
@@ -93,7 +93,7 @@ try {
   await page.selectOption('#lang','en')
   await page.waitForFunction(()=>/^[A-Z]/.test(document.querySelector('#generated b').textContent))
   await page.locator('#generated [title="Разобрать пароль"]').first().click()
-  await page.waitForSelector('#summary')
+  await page.waitForSelector('#check[aria-busy="false"] #save:enabled')
   await go('replace')
   await click('#renew')
   assert.equal(await page.locator('#variants b').count(),5)

@@ -8,8 +8,8 @@
   <meta name="description" content="Проверка надёжности пароля на устройстве, генератор паролей и фраз, сравнение и аудит списка. Расширение для Ungoogled Chromium.">
   <title>Проверка пароля · KhodyrevGuard</title>
   <link rel="icon" href="assets/mark.svg">
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="assets/site.js"></script>
+  <link rel="stylesheet" href="style.css?v=2.1.0">
+  <script type="module" src="assets/site.js?v=2.1.0"></script>
 </head>
 <body>
 <header class="top">
@@ -61,29 +61,33 @@
           <button class="primary" id="quick"><i data-lucide="dices"></i>Сгенерировать</button>
           <button id="leak" disabled><i data-lucide="scan-line"></i>Проверить утечки</button>
         </div>
-        <div class="notice" role="status" hidden id="breach"></div>
         <div class="breakdown"><div class="rule"></div>
         <div class="row"><h2>Разбор пароля</h2><button class="link" data-help>Как это работает<i data-lucide="circle-help"></i></button></div>
         <div class="fact"><i data-lucide="ruler"></i>Длина <strong id="length">—</strong></div>
         <div class="fact"><i data-lucide="book-open"></i>Слова и имена <strong id="dict">—</strong></div>
-        <div class="fact"><i data-lucide="fingerprint"></i>Шаблоны и повторы <strong id="pattern">—</strong></div></div>
+        <div class="fact"><i data-lucide="fingerprint"></i>Шаблоны и повторы <strong id="pattern">—</strong></div>
+        <div class="fact"><i data-lucide="scan-line"></i>Утечки <strong role="status" id="breach">Нет проверки</strong></div></div>
       </div>
       <div class="meter" aria-live="polite">
         <h2>Надёжность пароля</h2>
         <div class="gauge">
           <svg id="dial" viewBox="0 0 264 145" aria-hidden="true"></svg>
-          <div class="center" id="grade"><i data-lucide="lock-keyhole"></i></div>
+          <div class="center" id="grade"><i data-lucide="lock-keyhole"></i><span hidden></span><small hidden>/ 4</small></div>
         </div>
         <strong id="verdict">Нет оценки</strong>
         <p id="tip">Введите пароль, чтобы увидеть оценку и рекомендации.</p>
       </div>
     </div>
-    <div class="panel summary" hidden id="summary">
-      <div class="row"><h2>Подробности оценки</h2><button class="link" id="save"><i data-lucide="download"></i>Скачать отчёт</button></div>
-      <div id="signals" class="chips"></div>
+    <div class="panel summary" id="summary">
+      <div class="row"><h2>Подробности оценки</h2><button class="link" id="save" disabled><i data-lucide="download"></i>Скачать отчёт</button></div>
+      <div id="signals" class="chips" tabindex="0" role="group" aria-label="Шаблоны в пароле"></div>
       <p id="explain"></p>
-      <div id="models" class="tiles"></div>
-      <p class="hint">Оценка условная. Оно зависит от ограничений входа и способа хранения пароля. Модель не знает ваших личных данных и не видит повторное использование на других сайтах.</p>
+      <div id="models" class="tiles">
+        <div><b>—</b><small>Вход · 100 попыток/час</small></div>
+        <div><b>—</b><small>Медленный хеш · 10 тыс./с</small></div>
+        <div><b>—</b><small>Быстрый хеш · 10 млрд/с</small></div>
+      </div>
+      <p class="hint">Время подбора зависит от ограничений входа и способа хранения пароля. Модель не знает ваших личных данных и не учитывает использование пароля на других сайтах.</p>
     </div>
     <div class="tools">
       <div class="row"><h2>Другие инструменты</h2></div>
@@ -179,7 +183,7 @@
     </div>
   </section>
 </main>
-<footer class="wrap"><span>© Mikhail Khodyrev · v2.0</span><button class="link" data-help><i data-lucide="shield-check"></i>О проверке и приватности</button><button class="link" id="reset"><i data-lucide="eraser"></i>Очистить данные</button></footer>
+<footer class="wrap"><span>© Mikhail Khodyrev · v2.1.0</span><button class="link" data-help><i data-lucide="shield-check"></i>О проверке и приватности</button><button class="link" id="reset"><i data-lucide="eraser"></i>Очистить данные</button></footer>
 <dialog id="modal" aria-labelledby="modalTitle"><div class="row"><h2 id="modalTitle"></h2><button class="icon" id="close" aria-label="Закрыть"><i data-lucide="x"></i></button></div><div id="body"></div></dialog>
 <div id="toast" role="status" hidden></div>
 </body></html>
