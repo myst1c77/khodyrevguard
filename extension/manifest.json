@@ -1,0 +1,13 @@
+{
+  "name": "KhodyrevGuard",
+  "description": "Сгенерируйте пароль через правую кнопку мыши. Расширение вставит его в поле и скопирует в буфер обмена.",
+  "manifest_version": 3,
+  "minimum_chrome_version": "116",
+  "version": "2.0.0",
+  "author": "Mikhail Khodyrev",
+  "permissions": ["activeTab", "scripting", "contextMenus", "clipboardWrite", "storage", "offscreen"],
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "KhodyrevGuard" },
+  "icons": { "16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png" },
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'; base-uri 'none'" }
+}

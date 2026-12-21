@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<title>KhodyrevGuard</title>
+<link rel="stylesheet" href="popup.css">
+<header><img src="icon48.png" width="32" height="32" alt="">Khodyrev<span>Guard</span></header>
+<p>Правой кнопкой по полю → «Сгенерировать пароль». Пароль заменит текст в поле и попадёт в буфер обмена.</p>
+<main>
+<label for="length">Длина <output for="length"></output></label>
+<input id="length" type="range" min="8" max="64" value="12">
+<label>Строчные <small>a–z</small><input type="checkbox" id="lower"></label>
+<label>Заглавные <small>A–Z</small><input type="checkbox" id="upper"></label>
+<label>Цифры <small>0–9</small><input type="checkbox" id="digits"></label>
+<label>Спецсимволы <small>!@#…</small><input type="checkbox" id="symbols"></label>
+<label>Дополнительные <small>~|&lt;…</small><input type="checkbox" id="extra"></label>
+<hr>
+<label>Исключить похожие <small>O0, Il1…</small><input type="checkbox" id="exclude"></label>
+</main>
+<button id="copy">Создать и скопировать</button>
+<div role="status" aria-live="polite"></div>
+<button id="reset">Сбросить настройки</button>
+<script type="module" src="popup.js"></script>
+</html>
